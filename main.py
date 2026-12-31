@@ -13,6 +13,8 @@ from discord import app_commands
 from discord.ext import tasks
 from dotenv import load_dotenv
 
+from mc_commands import Minecraft, REVIEW_KEYS, build_group
+
 load_dotenv()
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -30,12 +32,20 @@ def load_discord_ids(bot_name: str) -> dict[str, int]:
 
     resolved: dict[str, int] = {}
     for key, ref in bot_config.items():
-        value = ref
-        if isinstance(ref, str) and not ref.isdigit():
-            value = data
-            for part in ref.split("."):
-                value = value[part]
-        resolved[key] = int(value)
+        try:
+            value = ref
+            if isinstance(ref, str) and not ref.isdigit():
+                value = data
+                for part in ref.split("."):
+                    value = value[part]
+            if key in REVIEW_KEYS and type(value) not in (str, int):
+                raise ValueError("Invalid Minecraft ID")
+            resolved[key] = int(value)
+        except (KeyError, TypeError, ValueError):
+            if key not in REVIEW_KEYS:
+                raise
+            # Invalid optional IDs disable only /mc.
+            resolved[key] = 0
 
     return resolved
 
@@ -1140,6 +1150,9 @@ class AsariManager(discord.Client):
         self.add_view(AttendanceView())
         self.add_view(EventParticipationView())
         self.add_view(GoodsInterestView())
+        minecraft = await asyncio.to_thread(build_group, CONFIG, BASE_DIR)
+        if minecraft is not None:
+            self.tree.add_command(minecraft)
         self.tree.copy_global_to(guild=guild)
         await self.tree.sync(guild=guild)
         post_daily_attendance_button.start()
@@ -3384,6 +3397,9 @@ async def on_app_command_error(
     interaction: discord.Interaction,
     error: app_commands.AppCommandError,
 ):
+    # The group has already returned a private, sanitized English error.
+    if isinstance(getattr(interaction.command, "parent", None), Minecraft):
+        return
     print(f"App command error: {error}")
 
     if interaction.response.is_done():
