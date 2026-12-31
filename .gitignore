@@ -224,3 +224,7 @@ attendance.json.tmp
 # Runtime goods data
 goods.json
 goods.json.tmp
+
+# Minecraft requests, SQLite journals and local TLS material
+/mc_data/
+/mc_tls/
