@@ -5,11 +5,11 @@
 ## 参加者の操作
 
 1. Discord の対象サーバーで `/mc apply edition:bedrock player:Example Player` を実行します。スマホ、Switch、Windows 統合版は Xbox ゲーマータグを空白も含めて入力します。Java 版は `/mc apply edition:java player:Example_01` のようにプロフィール名を入力します。
-2. `/mc status` で自分の状態と申請 ID を確認します。`queued` は Bot に保存された段階です。ゲーム連携が有効になったら、同じ版と名前で `/mc apply` を再実行します。`submitting` のままなら、同じ操作で同じ申請 ID を使って再試行できます。
-3. `pending` になったら、`/mc help device:mobile` などで接続先を調べ、申請したアカウントで接続します。入場前に表示される本人専用のコードを `/mc verify code:…` に入力します。両方の版が確認待ちなら `request_id` も指定します。コードは他人に渡さないでください。
-4. `verified` になったら審査を待ちます。`approved` を確認したら再接続します。ネットワークの利用許可は別に必要です。
+2. `/mc status` で状態と申請 ID を確認します。「受付済み」は Bot に保存された段階です。ゲーム連携が有効になったら、同じ版と名前で `/mc apply` を再実行します。「登録中」のままなら、同じ操作で同じ申請 ID を使って再試行できます。
+3. 「本人確認待ち」になったら、`/mc help device:mobile` などで接続先を調べ、申請したアカウントで接続します。入場前に表示される本人専用のコードを `/mc verify code:…` に入力します。両方の版が確認待ちなら `request_id` も指定します。コードは他人に渡さないでください。
+4. 「審査待ち」から「承認済み」に変わったら再接続します。ネットワークの利用許可は別に必要です。
 
-`/mc help` の端末は `java`、`windows`、`mobile`、`switch` から選びます。Switch は自宅の同じ Wi-Fi 上にあるスマホで MCCompanion を使う案内です。`/mc online` は人数だけ、`/mc updates` は次の資材ワールド更新とソフトウェア更新の予定だけを表示します。
+`/mc help` は参加手順を表示します。`device` に `java`、`windows`、`mobile`、`switch` を指定すると端末別の接続方法を表示します。Switch では同じ宅内 Wi-Fi のスマホで MCCompanion を使います。`/mc online` は参加人数、`/mc updates` は次の資材ワールド更新とソフトウェア更新の予定を表示します。
 
 ## 審査担当者の操作
 
@@ -19,7 +19,7 @@
 | --- | --- |
 | `/mc requests` | 未処理の一覧を 8 件ずつ表示。`page` でページを指定 |
 | `/mc approve request_id:…` | 本人確認済みの申請を承認。ゲーム側の許可リストへの反映を確認 |
-| `/mc deny request_id:…` | `queued`、`pending`、`verified` の申請を却下 |
+| `/mc deny request_id:…` | 「受付済み」「本人確認待ち」「審査待ち」の申請を却下 |
 | `/mc requests view:approved` | 承認済みの一覧と取消用の申請 ID を表示 |
 | `/mc revoke request_id:…` | 承認を取り消し、許可リストからの除外を確認 |
 

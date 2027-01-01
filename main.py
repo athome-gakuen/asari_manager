@@ -3397,7 +3397,7 @@ async def on_app_command_error(
     interaction: discord.Interaction,
     error: app_commands.AppCommandError,
 ):
-    # The group has already returned a private, sanitized English error.
+    # The group has already returned a private, sanitized error.
     if isinstance(getattr(interaction.command, "parent", None), Minecraft):
         return
     print(f"App command error: {error}")

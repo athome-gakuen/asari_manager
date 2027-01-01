@@ -16,7 +16,7 @@ import aiohttp
 
 
 class RequestError(Exception):
-    """An English message safe to show to the invoking user."""
+    """A message safe to show to the invoking user."""
 
 
 class Rejected(RequestError):
@@ -31,16 +31,16 @@ def player_name(edition: str, value: str) -> str:
     name = unicodedata.normalize("NFC", value.strip())
     if edition == "java":
         if not re.fullmatch(r"[A-Za-z0-9_]{3,16}", name):
-            raise RequestError("Use your Java profile name (3–16 letters, digits or underscores).")
+            raise RequestError("Java版の名前は半角英数字と _ で3〜16文字です。")
     elif edition == "bedrock":
         if (
             not 1 <= len(name) <= 32
             or not any(c.isalnum() for c in name)
             or not all(c.isalnum() or c in " _#" for c in name)
         ):
-            raise RequestError("Use your Xbox gamertag, including spaces and any numeric suffix.")
+            raise RequestError("Xboxゲーマータグを空白や末尾の数字も含めて入力してください。")
     else:
-        raise RequestError("Choose Java or Bedrock.")
+        raise RequestError("Java版か統合版を選んでください。")
     return name
 
 
@@ -116,7 +116,7 @@ class Inbox:
             if row:
                 current = self._item(row)
                 if current.player != name:
-                    raise RequestError("You already have a request for that edition. Check /mc status.")
+                    raise RequestError("この版は申請済みです。`/mc status` で確認してください。")
                 return current, False
             item = Application(str(uuid4()), guild, actor, edition, name, "queued")
             db.execute(
@@ -137,13 +137,13 @@ class Inbox:
         try:
             key = str(UUID(key))
         except (ValueError, TypeError, AttributeError):
-            raise RequestError("Invalid request ID.") from None
+            raise RequestError("申請IDの形式が違います。") from None
         with closing(self._connect()) as db:
             row = db.execute(
                 "SELECT * FROM applications WHERE guild_id=? AND request_id=?", (guild, key)
             ).fetchone()
             if not row or (owner is not None and owner != row["discord_id"]):
-                raise RequestError("Request not found.")
+                raise RequestError("申請が見つかりません。")
             return self._item(row)
 
     def mine(self, guild, owner):
@@ -176,7 +176,7 @@ class Inbox:
                 (state, item.guild_id, item.request_id, item.state),
             )
             if changed.rowcount != 1:
-                raise RequestError("Request changed. Check the current status before retrying.")
+                raise RequestError("申請が更新されました。最新の状態を確認してください。")
             self._audit(db, item.request_id, actor, state)
         return Application(**item.identity(), state=state)
 
@@ -210,11 +210,9 @@ class GameAPI:
                 ) as res,
             ):
                 if res.status == 429:
-                    raise Rejected("Too many attempts. Please try again later.")
+                    raise Rejected("回数制限に達しました。少し待ってから再試行してください。")
                 if res.status in (400, 403, 404, 409, 422):
-                    raise Rejected(
-                        "The game service rejected this request. Check the account, code and status."
-                    )
+                    raise Rejected("受け付けられませんでした。名前・コード・申請状況を確認してください。")
                 if res.status not in (200, 201) or res.content_type != "application/json":
                     raise Unavailable
                 raw = bytearray()
@@ -231,7 +229,7 @@ class GameAPI:
 
     async def transition(self, item, action, actor, channel, code):
         if action not in NEXT:
-            raise RequestError("Invalid action.")
+            raise RequestError("この操作は無効です。")
         path = "/v1/applications"
         payload = dict(item.identity(), actor_id=actor, channel_id=str(channel))
         if action != "apply":
@@ -255,7 +253,7 @@ class Access:
     async def _transition(self, item, action, actor, channel, code=None):
         allowed, target = NEXT[action]
         if item.state not in allowed:
-            raise RequestError(f"Cannot {action} a request in state {item.state}.")
+            raise RequestError("今の申請状態ではこの操作はできません。")
         if action == "deny" and item.state == "queued":
             return await asyncio.to_thread(self.store.move, item, target, actor)
         if self.api is None:
@@ -287,7 +285,7 @@ class Access:
 
     async def verify(self, guild, actor, code, channel, key=None):
         if not re.fullmatch(r"[A-Za-z0-9_-]{1,24}", code):
-            raise RequestError("Invalid verification code format.")
+            raise RequestError("確認コードの形式が違います。")
         async with self.lock:
             if key:
                 item = await asyncio.to_thread(self.store.find, guild, key, owner=actor)
@@ -295,15 +293,15 @@ class Access:
                 mine = await asyncio.to_thread(self.store.mine, guild, actor)
                 pending = [r for r in mine if r.state == "pending"]
                 if len(pending) != 1:
-                    raise RequestError("Check /mc status and specify the pending request ID.")
+                    raise RequestError("`/mc status` で本人確認待ちの申請IDを確認し、指定してください。")
                 item = pending[0]
             return await self._transition(item, "verify", actor, channel, code)
 
     async def review(self, guild, actor, channel, key, action):
         if action not in ("approve", "deny", "revoke"):
-            raise RequestError("Invalid review action.")
+            raise RequestError("この審査操作は無効です。")
         async with self.lock:
             item = await asyncio.to_thread(self.store.find, guild, key)
             if item.discord_id == actor:
-                raise RequestError("You cannot review your own application.")
+                raise RequestError("自分の申請は審査できません。")
             return await self._transition(item, action, actor, channel)

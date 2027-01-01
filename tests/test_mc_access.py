@@ -312,7 +312,18 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
                 "updates",
             },
         )
-        self.assertTrue(all(o["description"].isascii() for o in spec["options"]))
+        descriptions = [spec, *spec["options"]]
+        for command in spec["options"]:
+            descriptions.extend(command.get("options", []))
+        for entry in descriptions:
+            with self.subTest(name=entry["name"]):
+                self.assertTrue(entry["name"].isascii())
+                self.assertRegex(entry["description"], r"[ぁ-んァ-ヶ一-龯]")
+                self.assertLessEqual(len(entry["description"]), 32)
+        device, = next(c["options"] for c in spec["options"] if c["name"] == "help")
+        self.assertEqual(device["name"], "device")
+        self.assertFalse(device["required"])
+        self.assertEqual([c["value"] for c in device["choices"]], ["java", "windows", "mobile", "switch"])
         self.assertTrue(group.guild_only)
 
     async def test_main_registers_optional_group_without_changing_other_commands(self):
@@ -372,7 +383,7 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
             await self.group.apply.callback(self.group, i, "java", "TestUser")
         self.group.access.api = None
         await self.group.apply.callback(self.group, i, "java", "TestUser")
-        self.assertIn("unconfirmed", i.followup.send.call_args.args[0])
+        self.assertIn("未確認", i.followup.send.call_args.args[0])
 
     async def test_member_scope_and_private_replies(self):
         for user in (interaction(guild=2), interaction(guild=None)):
@@ -386,14 +397,15 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
         review = i.guild.get_channel.return_value.send
         review.assert_awaited_once()
         self.assertNotIn("Test Player", review.call_args.args[0])
-        self.assertIn("queued", i.followup.send.call_args.args[0])
+        self.assertIn("受付済み", i.followup.send.call_args.args[0])
+        self.assertIn("受付済み", review.call_args.args[0])
 
     async def test_no_public_notifications(self):
         i = interaction()
         i.guild.get_channel.return_value.permissions_for.return_value.view_channel = True
         await self.group.apply.callback(self.group, i, "bedrock", "Test Player")
         i.guild.get_channel.return_value.send.assert_not_awaited()
-        self.assertIn("notification failed", i.followup.send.call_args.args[0])
+        self.assertIn("通知に失敗", i.followup.send.call_args.args[0])
         self.assertEqual(len(self.group.access.store.mine("1", "5")), 1)
 
     async def test_review_authorization_and_pagination(self):
@@ -408,15 +420,27 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
         i = interaction(4, 1, 2, 3)
         await self.group.requests.callback(self.group, i)
         msg = i.followup.send.call_args.args[0]
-        self.assertIn("Next page", msg)
+        self.assertIn("次のページ", msg)
         self.assertNotIn("Test_8", msg)
         await self.group.requests.callback(self.group, i, "open", 2)
         self.assertIn("Test_8", i.followup.send.call_args.args[0])
+
+    async def test_help_without_device_is_a_private_quick_start(self):
+        i = interaction()
+        await self.group.help_command.callback(self.group, i)
+        text = i.followup.send.call_args.args[0]
+        self.assertTrue(i.followup.send.call_args.kwargs["ephemeral"])
+        self.assertLessEqual(len(text.splitlines()), 4)
+        for command in ("apply", "help", "verify", "status"):
+            self.assertIn(f"/mc {command}", text)
+        self.assertNotIn("MCCompanion", text)
 
     async def test_help_private_hosts(self):
         hosts = bot.Settings(1, 2, 3, 4, "home.example.org", "away.example.org")
         self.assertIn("25565", bot._guide(hosts, "java"))
         self.assertIn("19132", bot._guide(hosts, "mobile"))
+        self.assertIn("統合版", bot._guide(hosts, "windows"))
+        self.assertIn("未設定", bot._guide(self.group.settings, "java"))
         self.assertIn("away.example.org", bot._guide(hosts, "mobile"))
         self.assertIn("MCCompanion", bot._guide(hosts, "switch"))
         self.assertNotIn("away.example.org", bot._guide(hosts, "switch"))
@@ -426,7 +450,7 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
         i = interaction(5)
         await self.group.status.callback(self.group, i)
         self.assertNotIn("DifferentPlayer", i.followup.send.call_args.args[0])
-        self.assertIn("unknown", i.followup.send.call_args.args[0])
+        self.assertIn("不明", i.followup.send.call_args.args[0])
         self.group.access.api = FakeService()
         await self.group.online.callback(self.group, i)
         self.assertIn("1/10", i.followup.send.call_args.args[0])
